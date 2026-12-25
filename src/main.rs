@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
-use slint::{ComponentHandle, LogicalSize, Model, ModelRc, PhysicalPosition, Timer, VecModel};
+use slint::{ComponentHandle, LogicalSize, Model, ModelRc, PhysicalPosition, Timer, TimerMode, VecModel};
 use speaker::{Link, Msg, Snapshot, Speaker};
 use tray_icon::{MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use windows::Win32::Foundation::{HWND, RECT};
@@ -25,6 +25,10 @@ struct State {
     before_mute: u8,
     visible: bool,
     hidden_at: Instant,
+    /// 닫히는 움직임이 끝나면 숨긴다
+    closing: Rc<Timer>,
+    /// 마지막으로 누른 트레이 아이콘의 가로 가운데 (화면 픽셀)
+    tray_x: Option<f64>,
     tray: Option<TrayIcon>,
     /// 지금 트레이에 그려진 모습 (연결됨, 밝은 작업 표시줄)
     tray_look: Option<(bool, bool)>,
@@ -86,30 +90,53 @@ impl Shell {
 
     fn open(&self) {
         let Some(app) = self.app.upgrade() else { return };
+        let closing = self.state.borrow().closing.clone();
         app.set_settings(false);
         app.set_autostart(win::autostart());
+        app.set_motion(win::animations());
         self.place();
-        self.take_backdrop(&app);
+        // 닫히는 중이면 아직 화면에 있으니 배경을 다시 뜨지 않는다 (자기 자신이 찍힌다)
+        if closing.running() {
+            closing.stop();
+        } else {
+            self.take_backdrop(&app);
+        }
         self.refresh_tray();
+        let (scale, right) = (app.window().scale_factor(), win::work_area().right - GAP);
+        let from_right = self.state.borrow().tray_x.map_or(0.0, |x| (right as f64 - x) as f32 / scale);
+        app.set_anchor(WIDTH - from_right);
         self.state.borrow_mut().visible = true;
         app.window().with_winit_window(|w| {
             w.set_visible(true);
             w.focus_window();
-            w.request_redraw();
         });
+        app.set_shown(true);
     }
 
     fn close(&self) {
         let Some(app) = self.app.upgrade() else { return };
-        {
+        let closing = {
             let mut state = self.state.borrow_mut();
             if !state.visible {
                 return;
             }
             state.visible = false;
             state.hidden_at = Instant::now();
-        }
-        app.window().with_winit_window(|w| w.set_visible(false));
+            state.closing.clone()
+        };
+        self.fold(&app, &closing);
+    }
+
+    /// 접히고 투명해진 다음 숨긴다. 숨길 때 투명해야 다음에 열 때 옛 화면이 번쩍이지 않는다
+    fn fold(&self, app: &App, closing: &Timer) {
+        app.set_shown(false);
+        let weak = self.app.clone();
+        let wait = if app.get_motion() { 240 } else { 30 };
+        closing.start(TimerMode::SingleShot, Duration::from_millis(wait), move || {
+            if let Some(app) = weak.upgrade() {
+                app.window().with_winit_window(|w| w.set_visible(false));
+            }
+        });
     }
 
     /// 트레이를 누르면 창이 먼저 포커스를 잃고 닫힌다. 그때 다시 열지 않는다
@@ -183,10 +210,11 @@ impl Shell {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    if !win::first_instance(|| on_ui(|s| s.open())) {
+    let demo = if cfg!(debug_assertions) { std::env::var("EDIFIER_DEMO").ok() } else { None };
+    // 시험 화면은 쓰고 있는 앱과 따로 띄운다
+    if demo.is_none() && !win::first_instance(|| on_ui(|s| s.open())) {
         return Ok(());
     }
-    let demo = if cfg!(debug_assertions) { std::env::var("EDIFIER_DEMO").ok() } else { None };
     // 작은 창 하나라 CPU 로 그려도 충분하고, OpenGL 보다 메모리를 절반만 쓴다
     slint::BackendSelector::new().backend_name("winit".into()).renderer_name("software".into()).select()?;
     let demo_mode = demo.is_some();
@@ -201,6 +229,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             before_mute: 1,
             visible: false,
             hidden_at: Instant::now(),
+            closing: Rc::default(),
+            tray_x: None,
             tray: None,
             tray_look: None,
             tray_tip: String::new(),
@@ -249,8 +279,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     TrayIconEvent::set_event_handler(Some(|e| {
-        if let TrayIconEvent::Click { button_state: MouseButtonState::Up, .. } = e {
-            on_ui(|s| s.toggle());
+        if let TrayIconEvent::Click { button_state: MouseButtonState::Up, rect, .. } = e {
+            let x = rect.position.x + rect.size.width as f64 / 2.0;
+            on_ui(move |s| {
+                s.state.borrow_mut().tray_x = Some(x);
+                s.toggle();
+            });
         }
     }));
 
@@ -265,12 +299,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Ok(RawWindowHandle::Win32(h)) = w.window_handle().map(|h| h.as_raw()) {
                 win::make_flyout(HWND(h.hwnd.get() as _));
             }
-            w.set_visible(false);
         }
         s.state.borrow_mut().tray = TrayIconBuilder::new().build().ok();
         s.refresh_tray();
+        // 화면 밖에서 한 번 그려 글꼴을 준비해 둔다. 처음 열 때도 움직임이 끊기지 않는다
+        let opener = s.clone();
+        let closing = s.state.borrow().closing.clone();
+        s.fold(&app, &closing);
         if open {
-            s.open();
+            Timer::single_shot(Duration::from_millis(260), move || opener.open());
         }
         if let Some(demo) = demo {
             // 진짜 스피커 스레드가 처음 보내는 상태보다 늦게

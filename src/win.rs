@@ -132,6 +132,15 @@ pub fn work_area() -> RECT {
     area
 }
 
+/// Windows 설정의 "애니메이션 효과"가 켜져 있는지
+pub fn animations() -> bool {
+    let mut on = windows::core::BOOL(1);
+    let _ = unsafe {
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut on as *mut _ as *mut c_void), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0))
+    };
+    on.as_bool()
+}
+
 /// 작업 표시줄이 밝으면 true — 트레이 아이콘을 검게 그려야 한다
 pub fn light_taskbar() -> bool {
     read_dword(w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"), w!("SystemUsesLightTheme")) == Some(1)
