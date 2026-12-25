@@ -1,0 +1,449 @@
+// 색 · 크기 · 움직임은 OneMusic(Theme.cs)과 Bus_Widget(Tokens.kt, OneUiComponents.kt)의 값
+
+global Theme {
+    out property <color> on-surface: #FFFFFF;
+    out property <color> secondary: #FFFFFFA6;
+    out property <color> chip: #FFFFFF1A;
+    out property <color> chip-hover: #FFFFFF28;
+    out property <color> selected: #FFFFFF38;
+    out property <color> on: #EAEAEC;
+    out property <color> track: #FFFFFF2E;
+    out property <color> knob: #1C1C1F;
+    // 흐린 배경(win.rs backdrop) 위에 덮는 색
+    out property <color> glass: #28282C80;
+    out property <duration> move: 260ms;
+    out property <easing> ease: cubic-bezier(0.22, 0.25, 0, 1);
+}
+
+// 라운딩 규칙. 알약(버튼·탭·토글·막대)은 높이의 절반, 아이콘 버튼은 원형이라 값이 없다
+global Radius {
+    out property <length> window: 28px;
+    out property <length> row: 14px;
+}
+
+component Label inherits Text {
+    color: Theme.on-surface;
+    font-size: 15px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component Icon inherits Path {
+    in property <color> color: Theme.on-surface;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: color;
+    stroke-width: self.width / 24px * 1.8px;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+}
+
+// 앱 아이콘의 스피커. 유리 위라서 바탕 없이, 유닛은 뚫어서 뒤가 비친다
+component SpeakerMark inherits Path {
+    width: 17px;
+    height: 27px;
+    viewbox-width: 44;
+    viewbox-height: 70;
+    fill-rule: evenodd;
+    commands: "M10 0H34A10 10 0 0 1 44 10V60A10 10 0 0 1 34 70H10A10 10 0 0 1 0 60V10A10 10 0 0 1 10 0Z M14.5 16A7.5 7.5 0 1 0 29.5 16A7.5 7.5 0 1 0 14.5 16Z M6 45A16 16 0 1 0 38 45A16 16 0 1 0 6 45Z M16 45A6 6 0 1 0 28 45A6 6 0 1 0 16 45Z";
+}
+
+component IconButton {
+    in property <string> icon;
+    in property <string> name;
+    in property <color> color: Theme.on-surface;
+    callback clicked;
+    width: 40px;
+    height: 40px;
+    accessible-role: button;
+    accessible-label: name;
+    accessible-action-default => { clicked(); }
+    Rectangle {
+        border-radius: self.height / 2;
+        background: touch.pressed ? Theme.selected : touch.has-hover ? Theme.chip : transparent;
+        animate background { duration: 130ms; }
+    }
+    Icon { width: 22px; height: 22px; commands: root.icon; color: root.color; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Pill {
+    in property <string> text;
+    callback clicked;
+    height: 32px;
+    min-width: label.preferred-width + 28px;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { clicked(); }
+    Rectangle {
+        border-radius: self.height / 2;
+        background: touch.pressed ? Theme.selected : touch.has-hover ? Theme.chip-hover : Theme.chip;
+        animate background { duration: 130ms; }
+    }
+    label := Label { text: root.text; font-size: 13px; font-weight: 600; horizontal-alignment: center; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Knob inherits Rectangle {
+    width: 20px;
+    height: 20px;
+    border-radius: self.height / 2;
+    background: Theme.knob;
+    border-width: 2.5px;
+    border-color: Theme.on;
+}
+
+component VolumeSlider {
+    in property <int> value;
+    in property <int> maximum: 30;
+    out property <bool> dragging: touch.pressed;
+    callback edited(int);
+    callback nudged(int);
+    height: 32px;
+    accessible-role: slider;
+    accessible-label: "볼륨";
+    accessible-value: value;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: maximum;
+    accessible-action-increment => { nudged(1); }
+    accessible-action-decrement => { nudged(-1); }
+    property <length> x-knob: 10px + (self.width - 20px) * value / max(1, maximum);
+    animate x-knob { duration: touch.pressed ? 0ms : 90ms; easing: Theme.ease; }
+    Rectangle { height: 14px; border-radius: self.height / 2; background: Theme.track; }
+    Rectangle { x: 0; width: root.x-knob + 7px; height: 14px; border-radius: self.height / 2; background: Theme.on; }
+    Knob { x: root.x-knob - 10px; }
+    touch := TouchArea {
+        function set() {
+            root.edited(round(clamp((self.mouse-x - 10px) / (self.width - 20px), 0, 1) * root.maximum));
+        }
+        pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { self.set(); } }
+        moved => { self.set(); }
+        scroll-event(e) => { root.nudged(e.delta-y > 0 ? 1 : -1); accept }
+    }
+}
+
+component PillTabs {
+    in property <[string]> names;
+    in property <int> selected;
+    callback picked(int);
+    property <length> cell: (self.width - 8px) / names.length;
+    height: 44px;
+    Rectangle { border-radius: self.height / 2; background: Theme.chip; }
+    Rectangle {
+        x: 4px + root.cell * root.selected;
+        width: root.cell;
+        height: 36px;
+        border-radius: self.height / 2;
+        background: Theme.selected;
+        animate x { duration: Theme.move; easing: Theme.ease; }
+    }
+    for name[i] in names: Rectangle {
+        x: 4px + root.cell * i;
+        width: root.cell;
+        accessible-role: tab;
+        accessible-label: name;
+        accessible-item-selected: i == root.selected;
+        accessible-action-default => { root.picked(i); }
+        Label {
+            text: name;
+            horizontal-alignment: center;
+            font-weight: i == root.selected ? 700 : 600;
+            color: i == root.selected || touch.has-hover ? Theme.on-surface : Theme.secondary;
+            animate color { duration: 130ms; }
+        }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { root.picked(i); } }
+    }
+}
+
+export struct Band { name: string, gain: int }
+
+component EqBar {
+    in property <Band> band;
+    callback edited(int);
+    // 6 이 0 dB, 한 칸 0.5 dB
+    property <int> half: band.gain - 6;
+    property <length> middle: bar.height / 2;
+    property <length> y-knob: 10px + (bar.height - 20px) * (12 - band.gain) / 12;
+    animate y-knob { duration: touch.pressed ? 0ms : 90ms; easing: Theme.ease; }
+    accessible-role: slider;
+    accessible-label: band.name + " Hz";
+    accessible-value: half / 2;
+    accessible-value-minimum: -3;
+    accessible-value-maximum: 3;
+    accessible-action-increment => { edited(min(12, band.gain + 1)); }
+    accessible-action-decrement => { edited(max(0, band.gain - 1)); }
+    VerticalLayout {
+        spacing: 6px;
+        Label {
+            text: (root.half > 0 ? "+" : "") + root.half / 2;
+            font-size: 12px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            color: root.half == 0 ? Theme.secondary : Theme.on-surface;
+        }
+        bar := Rectangle {
+            height: 132px;
+            Rectangle { width: 8px; border-radius: self.width / 2; background: Theme.track; }
+            Rectangle {
+                width: 8px;
+                y: min(root.middle, root.y-knob);
+                height: abs((root.middle - root.y-knob) / 1px) * 1px;
+                background: Theme.on;
+            }
+            Knob { y: root.y-knob - 10px; }
+            touch := TouchArea {
+                function set() {
+                    root.edited(12 - round(clamp((self.mouse-y - 10px) / (self.height - 20px), 0, 1) * 12));
+                }
+                pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { self.set(); } }
+                moved => { self.set(); }
+                double-clicked => { root.edited(6); }
+                scroll-event(e) => { root.edited(clamp(root.band.gain + (e.delta-y > 0 ? 1 : -1), 0, 12)); accept }
+            }
+        }
+        Label { text: root.band.name; font-size: 12px; horizontal-alignment: center; color: Theme.secondary; }
+    }
+}
+
+component Switch {
+    in property <bool> on;
+    width: 38px;
+    height: 23px;
+    Rectangle {
+        border-radius: self.height / 2;
+        background: root.on ? Theme.on : Theme.track;
+        animate background { duration: 200ms; }
+    }
+    Rectangle {
+        x: root.on ? 17.5px : 2.5px;
+        width: 18px;
+        height: 18px;
+        border-radius: self.height / 2;
+        background: root.on ? Theme.knob : Theme.on;
+        animate x, background { duration: 200ms; easing: Theme.ease; }
+    }
+}
+
+component Row {
+    in property <string> text;
+    in property <string> value;
+    in property <bool> pressable: true;
+    callback clicked;
+    height: 46px;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-value: value;
+    accessible-enabled: pressable;
+    accessible-action-default => { clicked(); }
+    Rectangle {
+        x: -8px;
+        width: parent.width + 16px;
+        border-radius: Radius.row;
+        background: touch.pressed ? Theme.selected : root.pressable && touch.has-hover ? Theme.chip : transparent;
+        animate background { duration: 130ms; }
+    }
+    touch := TouchArea {
+        enabled: root.pressable;
+        mouse-cursor: root.pressable ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    Label { x: 0; text: root.text; font-weight: 600; }
+    Label { width: 100%; text: root.value; font-size: 14px; color: Theme.secondary; horizontal-alignment: right; }
+    HorizontalLayout {
+        alignment: end;
+        VerticalLayout { alignment: center; @children }
+    }
+}
+
+export component App inherits Window {
+    in property <bool> connected;
+    in property <bool> off;
+    in property <string> problem;
+    in property <int> volume;
+    in property <int> volume-max: 30;
+    in property <int> mode;
+    in property <[Band]> bands;
+    in property <bool> eq-flat;
+    in property <string> firmware;
+    in property <bool> autostart;
+    in-out property <bool> settings;
+
+    callback set-volume(int);
+    callback nudge-volume(int);
+    callback toggle-mute;
+    callback pick-mode(int);
+    callback set-band(int, int);
+    callback reset-eq;
+    callback set-link(bool);
+    callback set-autostart(bool);
+    callback dismiss;
+    callback quit;
+    callback resized;
+
+    property <bool> show-eq: connected && mode == 2 && bands.length > 0;
+    in property <image> backdrop;
+    out property <length> tallest: 372px;
+    out property <length> want-height: settings ? 264px : show-eq ? tallest : connected ? 176px : off ? 120px : problem != "" ? 126px : 176px;
+    changed want-height => { resized(); }
+
+    title: "MR4 MKII";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: "Pretendard";
+    preferred-width: 340px;
+    preferred-height: want-height;
+
+    Rectangle {
+        border-radius: Radius.window;
+        clip: true;
+        Image {
+            y: parent.height - self.height;
+            width: 100%;
+            height: root.tallest;
+            source: root.backdrop;
+            image-fit: fill;
+        }
+        Rectangle { background: Theme.glass; }
+    }
+
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { if (root.settings) { root.settings = false; } else { root.dismiss(); } return accept; }
+            if (e.text == Key.UpArrow || e.text == Key.RightArrow) { root.nudge-volume(1); return accept; }
+            if (e.text == Key.DownArrow || e.text == Key.LeftArrow) { root.nudge-volume(-1); return accept; }
+            if (e.text == "m" || e.text == "M" || e.text == "ㅡ") { root.toggle-mute(); return accept; }
+            reject
+        }
+    }
+
+    // ── 머리 ──
+    if root.settings: IconButton {
+        x: 8px; y: 12px;
+        name: "뒤로";
+        icon: "M14.6 6 8.6 12l6 6";
+        clicked => { root.settings = false; }
+    }
+    if !root.settings: SpeakerMark {
+        x: 30px - self.width / 2; y: 12px + (40px - self.height) / 2;
+        fill: root.connected ? Theme.on-surface : Theme.secondary;
+        animate fill { duration: 200ms; }
+    }
+    Label {
+        x: 56px; y: 12px;
+        height: 40px;
+        text: root.settings ? "설정" : "MR4 MKII";
+        font-size: 18px;
+        font-weight: 700;
+    }
+    if !root.settings: HorizontalLayout {
+        x: parent.width - self.width - 12px; y: 12px;
+        width: self.preferred-width;
+        height: 40px;
+        spacing: 4px;
+        if root.show-eq && !root.eq-flat: VerticalLayout {
+            alignment: center;
+            Pill { text: "EQ 초기화"; clicked => { root.reset-eq(); } }
+        }
+        IconButton {
+            name: "설정";
+            icon: "M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6z M10.3 3.6h3.4l.5 2.4 1.6.9 2.3-.8 1.7 2.9-1.8 1.7v1.8l1.8 1.7-1.7 2.9-2.3-.8-1.6.9-.5 2.4h-3.4l-.5-2.4-1.6-.9-2.3.8-1.7-2.9 1.8-1.7v-1.8L4.2 8.9l1.7-2.9 2.3.8 1.6-.9z";
+            clicked => { root.settings = true; }
+        }
+    }
+
+    // ── 조절 ──
+    if !root.settings && root.connected: Rectangle {
+        y: 60px;
+        height: parent.height - 60px;
+        IconButton {
+            x: 10px; y: 0;
+            name: root.volume == 0 ? "음소거 해제" : "음소거";
+            clicked => { root.toggle-mute(); }
+            color: root.volume == 0 ? Theme.secondary : Theme.on-surface;
+            icon: "M3.3 9.6v4.8c0 .7.5 1.2 1.2 1.2h2.5l4.1 3.5c.7.6 1.7.1 1.7-.8V5.7c0-.9-1-1.4-1.7-.8L7 8.4H4.5c-.7 0-1.2.5-1.2 1.2z" + (root.volume == 0 ? " M15.9 9.6l4.8 4.8 M20.7 9.6l-4.8 4.8" : " M15.7 8.9a4.4 4.4 0 0 1 0 6.2 M18.1 6.5a7.8 7.8 0 0 1 0 11");
+        }
+        VolumeSlider {
+            x: 56px; y: 4px;
+            width: parent.width - 56px * 2;
+            value: root.volume;
+            maximum: root.volume-max;
+            edited(v) => { root.set-volume(v); }
+            nudged(d) => { root.nudge-volume(d); }
+        }
+        Label {
+            // 위 설정 버튼과 같은 자리 · 같은 폭의 가운데
+            x: parent.width - 52px; y: 0;
+            width: 40px; height: 40px;
+            text: root.volume;
+            font-size: 16px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+        PillTabs {
+            x: 16px; y: 54px;
+            width: parent.width - 32px;
+            names: ["모니터", "음악", "사용자 지정"];
+            selected: root.mode;
+            picked(i) => { root.pick-mode(i); }
+        }
+        if root.show-eq: HorizontalLayout {
+            x: 16px; y: 116px;
+            width: parent.width - 32px;
+            height: self.preferred-height;
+            for band[i] in root.bands: EqBar {
+                width: (root.width - 32px) / root.bands.length;
+                band: band;
+                edited(g) => { root.set-band(i, g); }
+            }
+        }
+    }
+
+    // ── 연결 전: 회색 자리, 문제가 있으면 할 일 ──
+    if !root.settings && !root.connected: Rectangle {
+        y: 60px;
+        height: parent.height - 60px;
+        if !root.off && root.problem == "": Rectangle {
+            // 볼륨 줄과 모드 탭이 나타날 자리 그대로
+            Rectangle { x: 20px; y: 10px; width: 20px; height: 20px; border-radius: self.height / 2; background: Theme.chip; }
+            Rectangle { x: parent.width - 44px; y: 10px; width: 24px; height: 20px; border-radius: self.height / 2; background: Theme.chip; }
+            Rectangle { x: 56px; y: 13px; width: parent.width - 112px; height: 14px; border-radius: self.height / 2; background: Theme.chip; }
+            Rectangle { x: 16px; y: 54px; width: parent.width - 32px; height: 44px; border-radius: self.height / 2; background: Theme.chip; }
+            accessible-role: text;
+            accessible-label: "스피커를 찾는 중";
+        }
+        if !root.off && root.problem != "": VerticalLayout {
+            x: 20px; y: 4px;
+            width: parent.width - 40px;
+            height: self.preferred-height;
+            spacing: 6px;
+            Label { text: "스피커를 찾을 수 없음"; font-weight: 700; }
+            Label { text: root.problem; font-size: 14px; color: Theme.secondary; wrap: word-wrap; overflow: clip; }
+        }
+        if root.off: VerticalLayout {
+            x: 16px; y: 0;
+            height: self.preferred-height;
+            width: parent.width - 32px;
+            Pill { height: 44px; text: "스피커 연결"; clicked => { root.set-link(true); } }
+        }
+    }
+
+    // ── 설정 ──
+    if root.settings: VerticalLayout {
+        x: 20px; y: 60px;
+        width: parent.width - 40px;
+        Row {
+            text: "스피커 연결";
+            clicked => { root.set-link(root.off); }
+            Switch { on: !root.off; }
+        }
+        Row {
+            text: "Windows 시작 시 실행";
+            clicked => { root.set-autostart(!root.autostart); }
+            Switch { on: root.autostart; }
+        }
+        Row { text: "펌웨어"; value: root.firmware == "" ? "–" : root.firmware; pressable: false; }
+        Row { text: "종료"; clicked => { root.quit(); } }
+    }
+}

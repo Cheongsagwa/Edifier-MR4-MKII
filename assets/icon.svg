@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset=".1" stop-color="#3a3a3d"/><stop offset="1" stop-color="#151517"/></linearGradient>
+<linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#d9d9de"/></linearGradient>
+<radialGradient id="cone" cx=".5" cy=".38" r=".65"><stop stop-color="#3d3d42"/><stop offset="1" stop-color="#17171a"/></radialGradient>
+<linearGradient id="teal" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4fe3cf"/><stop offset="1" stop-color="#17b8a6"/></linearGradient>
+<filter id="sh" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity=".45"/></filter></defs><path d="M54 0C94 0 108 14 108 54S94 108 54 108 0 94 0 54 14 0 54 0Z" fill="url(#bg)"/><g filter="url(#sh)"><rect x="32" y="19" width="44" height="70" rx="10" fill="url(#w)"/></g>
+<circle cx="54" cy="35" r="7.5" fill="url(#cone)"/><circle cx="54" cy="64" r="16" fill="url(#cone)"/><circle cx="54" cy="64" r="6" fill="url(#w)"/></svg>
