@@ -111,7 +111,7 @@ struct Worker {
 
 type Result<T> = std::result::Result<T, String>;
 
-const BUSY: &str = "휴대폰의 ConneX 앱을 종료하십시오";
+const BUSY: &str = "스피커 전원과 다른 기기 연결을 확인하십시오";
 
 fn winerr(e: windows::core::Error) -> String {
     let text = e.message();

@@ -337,7 +337,7 @@ fn show_demo(shell: &Shell, name: &str) {
         ..Default::default()
     };
     shell.render(match name {
-        "problem" => Snapshot { problem: Some("휴대폰의 ConneX 앱을 종료하십시오".into()), ..Default::default() },
+        "problem" => Snapshot { problem: Some("스피커 전원과 다른 기기 연결을 확인하십시오".into()), ..Default::default() },
         "off" => Snapshot { link: Link::Off, ..Default::default() },
         "search" => Snapshot::default(),
         _ => connected,
